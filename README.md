@@ -14,7 +14,7 @@ renders the reading and the explanation together.
 - Geocode Indian cities using the Open-Meteo geocoding API
 - Return temperature, feels-like temperature, humidity, wind speed and weather code
 - Convert numeric weather codes into readable conditions (for example, `53` becomes "Moderate drizzle")
-- Generate an AI-written weather explanation with Google Gemini via LangChain
+- Generate an AI-written weather explanation with Google Gemini (`gemini-3.6-flash`) via LangChain, with automatic Groq fallback (`langchain-groq`) if Gemini fails or hits quota limits
 - Validate responses with Pydantic models
 - Automated tests with pytest
 - Docker support
@@ -24,8 +24,8 @@ renders the reading and the explanation together.
 - Python 3.13
 - FastAPI
 - Uvicorn
-- LangChain (`langchain-google-genai`)
-- Google Gemini
+- LangChain (`langchain-google-genai`, `langchain-groq`)
+- Google Gemini (`gemini-3.6-flash`) & Groq fallback (`openai/gpt-oss-120b` default)
 - Open-Meteo (weather and geocoding data)
 - httpx
 - Pydantic
@@ -47,6 +47,7 @@ weather-api/
 │   ├── styles.css   # Styles
 │   └── app.js       # Fetches /weather and renders the reading
 ├── tests/
+│   ├── test_llm_fallback.py
 │   └── test_weather.py
 ├── .github/
 │   └── workflows/
@@ -74,11 +75,12 @@ Create a `.env` file containing:
 
 ```text
 GOOGLE_API_KEY=your-google-api-key-here
+GROQ_API_KEY=your-groq-api-key-here
+# Optional: override the default Groq fallback model (defaults to openai/gpt-oss-120b)
+# GROQ_MODEL=openai/gpt-oss-120b
 ```
 
-`GOOGLE_API_KEY` is the only environment variable the application uses. `.env` is listed
-in `.gitignore` and `.dockerignore`, so your key is never committed or copied into the
-Docker image.
+`GOOGLE_API_KEY` configures the primary Google Gemini (`gemini-3.6-flash`) client, and `GROQ_API_KEY` (with optional `GROQ_MODEL`) configures the Groq fallback client in `app/llm.py`. `.env` is listed in `.gitignore` and `.dockerignore`, so your keys are never committed or copied into the Docker image.
 
 > **Note on Gemini quotas.** The free tier allows a limited number of
 > `generateContent` requests per day. Once that quota is used up, Gemini returns
@@ -262,7 +264,7 @@ The app is then available at http://127.0.0.1:8000.
    latitude and longitude, then requests the current weather from the Open-Meteo
    forecast API and maps the numeric weather code to a readable condition.
 3. `app/llm.py` builds a LangChain prompt from that weather data and sends it to Google
-   Gemini, which returns a short plain-language explanation.
+   Gemini (`gemini-3.6-flash`), falling back to Groq (`langchain-groq`) if Gemini raises an error.
 4. `app/main.py` combines the weather data and the explanation into a `WeatherResponse`
    defined in `app/models.py` and returns it as JSON.
 5. `frontend/app.js` renders that payload as the reading card, or renders a matching
